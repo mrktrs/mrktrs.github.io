@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supabase: вход и добавление записи</title>
+</head>
+<body>
+  <h1>Supabase</h1>
+
+  <p id="authStatus">Проверка авторизации…</p>
+
+  <button id="googleLogin" type="button">Войти с помощью Google</button>
+  <button id="githubLogin" type="button">Войти с помощью GitHub</button>
+  <button id="logout" type="button" hidden>Выйти</button>
+
+  <hr>
+
+  <h2>Добавить запись</h2>
+
+  <form id="insertForm">
+    <label>
+      Заголовок:
+      <input id="title" type="text" required>
+    </label>
+
+    <br><br>
+
+    <label>
+      Описание:
+      <textarea id="description"></textarea>
+    </label>
+
+    <br><br>
+
+    <button id="insertButton" type="submit" disabled>
+      Добавить запись
+    </button>
+  </form>
+
+  <p id="message"></p>
+  <pre id="result"></pre>
+
+  <!-- CDN: Supabase JavaScript client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    const SUPABASE_URL = "https://<project-ref>.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "<your-publishable-key>";
+
+    const supabaseClient = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_PUBLISHABLE_KEY
+    );
+
+    const authStatus = document.getElementById("authStatus");
+    const googleLoginButton = document.getElementById("googleLogin");
+    const githubLoginButton = document.getElementById("githubLogin");
+    const logoutButton = document.getElementById("logout");
+    const insertButton = document.getElementById("insertButton");
+    const message = document.getElementById("message");
+    const result = document.getElementById("result");
+
+    function showSession(session) {
+      const isLoggedIn = Boolean(session);
+
+      authStatus.textContent = isLoggedIn
+        ? "Вы вошли как " + (session.user.email || session.user.id)
+        : "Вы не авторизованы.";
+
+      googleLoginButton.hidden = isLoggedIn;
+      githubLoginButton.hidden = isLoggedIn;
+      logoutButton.hidden = !isLoggedIn;
+      insertButton.disabled = !isLoggedIn;
+    }
+
+    async function signIn(provider) {
+      message.textContent = "";
+      result.textContent = "";
+
+      const redirectTo = window.location.origin + window.location.pathname;
+
+      const { error } = await supabaseClient.auth.signInWithOAuth({
+        provider: provider,
+        options: {
+          redirectTo: redirectTo
+        }
+      });
+
+      if (error) {
+        message.textContent = "Ошибка входа: " + error.message;
+      }
+    }
+
+    googleLoginButton.addEventListener("click", function () {
+      signIn("google");
+    });
+
+    githubLoginButton.addEventListener("click", function () {
+      signIn("github");
+    });
+
+    logoutButton.addEventListener("click", async function () {
+      message.textContent = "";
+      result.textContent = "";
+
+      const { error } = await supabaseClient.auth.signOut();
+
+      if (error) {
+        message.textContent = "Ошибка выхода: " + error.message;
+      }
+    });
+
+    document
+      .getElementById("insertForm")
+      .addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        message.textContent = "";
+        result.textContent = "";
+
+        const title = document.getElementById("title").value.trim();
+        const description = document
+          .getElementById("description")
+          .value
+          .trim();
+
+        if (!title) {
+          message.textContent = "Введите заголовок.";
+          return;
+        }
+
+        /*
+          Замените "your_table", "title" и "description"
+          на имя вашей таблицы и её реальные столбцы.
+        */
+        const { data, error } = await supabaseClient
+          .from("your_table")
+          .insert({
+            title: title,
+            description: description
+          })
+          .select()
+          .single();
+
+        if (error) {
+          message.textContent = "Ошибка вставки: " + error.message;
+          return;
+        }
+
+        message.textContent = "Запись успешно добавлена.";
+        result.textContent = JSON.stringify(data, null, 2);
+
+        document.getElementById("insertForm").reset();
+      });
+
+    supabaseClient.auth.onAuthStateChange(function (_event, session) {
+      showSession(session);
+    });
+
+    supabaseClient.auth.getSession().then(function ({ data, error }) {
+      if (error) {
+        authStatus.textContent = "Не удалось проверить авторизацию.";
+        console.error(error);
+        return;
+      }
+
+      showSession(data.session);
+    });
+  </script>
+</body>
+</html>
